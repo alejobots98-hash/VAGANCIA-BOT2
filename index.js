@@ -1,5 +1,5 @@
 const { Client, GatewayIntentBits, EmbedBuilder, PermissionsBitField } = require("discord.js");
-const fs = require("fs");
+const { createClient } = require('@supabase/supabase-js'); // Nueva librería
 
 const client = new Client({
   intents: [
@@ -9,75 +9,141 @@ const client = new Client({
   ]
 });
 
+// ===================== CONFIGURACIÓN SUPABASE =====================
+const supabaseUrl = process.env.SUPABASE_URL;
+const supabaseKey = process.env.SUPABASE_KEY;
 const token = process.env.TOKEN;
 
-// Verificación importante
-if (!token) {
-  console.error("❌ TOKEN no encontrado en Railway");
+if (!supabaseUrl || !supabaseKey || !token) {
+  console.error("❌ Faltan variables de entorno (TOKEN, SUPABASE_URL o SUPABASE_KEY)");
   process.exit(1);
 }
 
-let wins = {};
-if (fs.existsSync("./wins.json")) {
-  wins = JSON.parse(fs.readFileSync("./wins.json", "utf8"));
-}
+const supabase = createClient(supabaseUrl, supabaseKey);
 
+// ===================== READY =====================
 client.once("ready", () => {
   console.log(`✅ Bot conectado como ${client.user.tag}`);
+  console.log(`🔌 Conectado a la base de datos de Supabase`);
 });
 
-client.on("messageCreate", message => {
+// ===================== COMANDOS =====================
+client.on("messageCreate", async message => {
+
   if (message.author.bot) return;
 
   const args = message.content.split(" ");
-  const command = args[0];
+  const command = args[0].toLowerCase();
 
   const isAdmin = message.member.permissions.has(
     PermissionsBitField.Flags.Administrator
   );
 
+  // ===================== SUMAR WIN (SUPABASE) =====================
   if (command === "!win") {
-    if (!isAdmin) return message.reply("⛔ Solo administradores pueden usar este comando.");
+    if (!isAdmin) return message.reply("⛔ Solo administradores.");
 
     const user = message.mentions.users.first();
     if (!user) return message.reply("❌ Usá: !win @usuario");
 
-    if (!wins[user.id]) wins[user.id] = 0;
-    wins[user.id]++;
+    // 1. Buscamos al usuario o lo creamos si no existe (upsert)
+    const { data, error } = await supabase
+      .from('registros-usuarios')
+      .upsert({ discord_id: user.id }, { onConflict: 'discord_id' })
+      .select();
 
-    fs.writeFileSync("./wins.json", JSON.stringify(wins, null, 2));
-    message.channel.send(`🏆 **${user.username}** ahora tiene **${wins[user.id]} wins**`);
+    if (error) return console.error(error);
+
+    // 2. Sumamos la victoria
+    const currentWins = data[0].wins || 0;
+    const { error: updateError } = await supabase
+      .from('registros-usuarios')
+      .update({ wins: currentWins + 1 })
+      .eq('discord_id', user.id);
+
+    if (updateError) return message.reply("❌ Error al actualizar en DB.");
+
+    message.channel.send(`🏆 **${user.username}** ahora tiene **${currentWins + 1} wins**`);
   }
 
+  // ===================== RESET (SUPABASE) =====================
   if (command === "!reset") {
-    if (!isAdmin) return message.reply("⛔ Solo administradores pueden usar este comando.");
+    if (!isAdmin) return message.reply("⛔ Solo administradores.");
 
-    wins = {};
-    fs.writeFileSync("./wins.json", JSON.stringify(wins, null, 2));
-    message.channel.send("♻️ Ranking reseteado correctamente");
+    const { error } = await supabase
+      .from('registros-usuarios')
+      .update({ wins: 0 })
+      .neq('wins', -1); // Truco para resetear a todos
+
+    if (error) return message.reply("❌ Error al resetear.");
+    message.channel.send("♻️ Ranking reseteado correctamente en la nube");
   }
 
+  // ===================== RANK PRO (SUPABASE) =====================
   if (command === "!rank") {
-    if (Object.keys(wins).length === 0)
-      return message.channel.send("No hay datos aún");
+    // Traemos los mejores 10 ordenados por wins
+    const { data: users, error } = await supabase
+      .from('registros-usuarios')
+      .select('*')
+      .order('wins', { ascending: false })
+      .limit(10);
 
-    const sorted = Object.entries(wins).sort((a, b) => b[1] - a[1]);
+    if (error || !users || users.length === 0) 
+      return message.channel.send("📊 Aún no hay victorias registradas.");
 
-    const rankingText = sorted
-      .map((u, i) => `🥇 #${i + 1} <@${u[0]}> → **${u[1]} wins**`)
+    const medals = ["🥇", "🥈", "🥉"];
+    const rankingText = users
+      .map((u, i) => {
+        const medal = medals[i] || "🏅";
+        return `${medal} \`#${i + 1}\` <@${u.discord_id}> • **${u.wins} wins**`;
+      })
       .join("\n");
 
+    const topUser = users[0];
+
+    // Para obtener posición del autor (buscamos todos para saber posición)
+    const { data: allUsers } = await supabase
+      .from('registros-usuarios')
+      .select('discord_id, wins')
+      .order('wins', { ascending: false });
+
+    const position = allUsers.findIndex(u => u.discord_id === message.author.id) + 1;
+    const userData = allUsers.find(u => u.discord_id === message.author.id);
+
     const embed = new EmbedBuilder()
-      .setTitle("🏆 Ranking de Victorias")
-      .setDescription(rankingText)
       .setColor(0xFFD700)
-      .setFooter({ text: "VG WINS BOT" })
+      .setTitle("🏆・RANKING VAGANCIA (NUBE)")
+      .setDescription(
+        `👑 **TOP 1** ・ <@${topUser.discord_id}> (**${topUser.wins} wins**)\n` +
+        `━━━━━━━━━━━━━━━━━━\n\n` +
+        `📊 **TOP 10**\n` +
+        `${rankingText}\n\n` +
+        `━━━━━━━━━━━━━━━━━━\n` +
+        `🎯 **TU ESTADO**\n` +
+        `${userData && userData.wins > 0 
+          ? `📍 Posición: **#${position}**\n💰 Wins: **${userData.wins}**`
+          : `Aún no estás en el ranking`}`
+      )
+      .setThumbnail("https://cdn-icons-png.flaticon.com/512/2583/2583344.png")
+      .setFooter({ text: "⚔️ Vagancia Nube System" })
       .setTimestamp();
 
     message.channel.send({ embeds: [embed] });
   }
+
+  // ===================== MIS WINS (SUPABASE) =====================
+  if (command === "!mywins") {
+    const { data, error } = await supabase
+      .from('registros-usuarios')
+      .select('wins')
+      .eq('discord_id', message.author.id)
+      .single();
+
+    if (error || !data) return message.reply("📊 Aún no tenés victorias registradas.");
+
+    message.reply(`Tenés un total de **${data.wins} victorias** guardadas en la nube.`);
+  }
+
 });
 
 client.login(token);
-
-
