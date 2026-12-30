@@ -7,6 +7,7 @@ const {
 } = require("discord.js");
 
 const { createClient } = require("@supabase/supabase-js");
+const { renderClasesImage, PALETA_HOMBRE, PALETA_MUJER } = require("./clases-render");
 
 // ===================== CLIENTE =====================
 
@@ -36,6 +37,9 @@ const CLASES_ALLOWED_ROLES = [
   "1488315684227387433",
   "1281358394225066084",
 ];
+
+// Solo este ID puede usar .clasefinal y .clasefinalw
+const OWNER_ID = process.env.OWNER_ID || "PEGA_TU_ID_AQUI";
 
 // ===================== CLASES VAGANCIA (HOMBRES) =====================
 
@@ -159,6 +163,40 @@ async function ejecutarSupabase(operacionFn, reintentos = 2) {
   }
 
   throw ultimoError;
+}
+
+// ===================== CLASIFICACIÓN FINAL (IMAGEN) =====================
+
+async function enviarClasesFinal(message, { tabla, clases, paleta, titulo, subtitulo }) {
+  const { data: jugadores } = await ejecutarSupabase(() =>
+    supabase
+      .from(tabla)
+      .select("discord_id, nombre, clase")
+      .order("nombre", { ascending: true })
+  );
+
+  const imagen = await renderClasesImage({
+    titulo,
+    subtitulo,
+    pie: "VAGANCIA ESPORTS",
+    clases,
+    jugadores: jugadores || [],
+    paleta,
+  });
+
+  const archivo = new AttachmentBuilder(imagen, { name: "clasificacion.png" });
+
+  const embed = new EmbedBuilder()
+    .setColor(paleta.color)
+    .setImage("attachment://clasificacion.png")
+    .setTimestamp();
+
+  await message.delete().catch(() => null);
+
+  return message.channel.send({
+    embeds: [embed],
+    files: [archivo],
+  });
 }
 
 // ===================== MANEJO DE ERRORES =====================
@@ -706,6 +744,46 @@ client.on("messageCreate", async (message) => {
       return message.reply(
         "❌ Error al consultar las clases femeninas. Revisá la tabla clases_jugadores_mujeres en Supabase."
       );
+    }
+  }
+
+  // ===================== CLASIFICACIÓN FINAL HOMBRES (SOLO OWNER) =====================
+
+  if (command === ".clasefinal") {
+    if (message.author.id !== OWNER_ID) return;
+
+    try {
+      return await enviarClasesFinal(message, {
+        tabla: "clases_jugadores",
+        clases: CLASES_VG,
+        paleta: PALETA_HOMBRE,
+        titulo: "CLASIFICACIÓN OFICIAL",
+        subtitulo: "DIVISIÓN MASCULINA  ·  CLASIFICACIÓN FINAL",
+      });
+    } catch (error) {
+      console.error("❌ Error en .clasefinal:", error);
+
+      return message.reply("❌ Error al armar la clasificación final.");
+    }
+  }
+
+  // ===================== CLASIFICACIÓN FINAL MUJERES (SOLO OWNER) =====================
+
+  if (command === ".clasefinalw") {
+    if (message.author.id !== OWNER_ID) return;
+
+    try {
+      return await enviarClasesFinal(message, {
+        tabla: "clases_jugadores_mujeres",
+        clases: CLASES_VG_W,
+        paleta: PALETA_MUJER,
+        titulo: "CLASIFICACIÓN OFICIAL",
+        subtitulo: "DIVISIÓN FEMENINA  ·  CLASIFICACIÓN FINAL",
+      });
+    } catch (error) {
+      console.error("❌ Error en .clasefinalw:", error);
+
+      return message.reply("❌ Error al armar la clasificación final femenina.");
     }
   }
 
