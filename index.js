@@ -1,4 +1,3 @@
-
 const {
   Client,
   GatewayIntentBits,
@@ -33,6 +32,11 @@ const WEB_URL =
 const INTER_APOS_ROLE_ID = "1476541425263968391";
 const RULETA_ROLE_ID = "1558984699609612318";
 
+const CLASES_ALLOWED_ROLES = [
+  "1488315684227387433",
+  "1281358394225066084",
+];
+
 // ===================== CLASES VAGANCIA =====================
 
 const CLASES_VG = {
@@ -40,21 +44,29 @@ const CLASES_VG = {
     nombre: "PROFESSIONAL",
     color: 0xB88B28,
     rol: "1587729264642629743",
+    imagen:
+      "https://wqkppyuxtlouhzrjizwk.supabase.co/storage/v1/object/public/CLASES/claseS.png",
   },
   A: {
     nombre: "ADVANCED",
     color: 0xAEB7C2,
     rol: "1587729606192922847",
+    imagen:
+      "https://wqkppyuxtlouhzrjizwk.supabase.co/storage/v1/object/public/CLASES/ClaseA.png",
   },
   B: {
     nombre: "COMPETITIVE",
     color: 0xA96535,
     rol: "1587730624469278844",
+    imagen:
+      "https://wqkppyuxtlouhzrjizwk.supabase.co/storage/v1/object/public/CLASES/ClaseB.png",
   },
   C: {
     nombre: "OPEN",
     color: 0x285B91,
     rol: "1587730618655969311",
+    imagen:
+      "https://wqkppyuxtlouhzrjizwk.supabase.co/storage/v1/object/public/CLASES/ClaseC.png",
   },
 };
 
@@ -256,7 +268,11 @@ client.on("messageCreate", async (message) => {
 
   // ===================== PERMISOS CLASES =====================
 
-  const hasClassPermission = hasPermission;
+  const hasClassPermission =
+    hasPermission ||
+    CLASES_ALLOWED_ROLES.some((roleId) =>
+      message.member.roles.cache.has(roleId)
+    );
 
   // ===================== SINCRONIZAR PERFILES =====================
 
@@ -293,15 +309,10 @@ client.on("messageCreate", async (message) => {
           .order("nombre", { ascending: true })
       );
 
-      const embed = new EmbedBuilder()
-        .setColor(0xB88B28)
-        .setTitle("⚔️ VAGANCIA | COMPETITIVE DIVISION")
-        .setDescription(
-          "Registro oficial de jugadores clasificados de Vagancia.\n" +
-          "━━━━━━━━━━━━━━━━━━━━"
-        );
+      const embeds = [];
+      const entries = Object.entries(CLASES_VG);
 
-      for (const [letra, info] of Object.entries(CLASES_VG)) {
+      entries.forEach(([letra, info], index) => {
         const integrantes = (jugadores || []).filter(
           (j) => j.clase === letra
         );
@@ -309,28 +320,32 @@ client.on("messageCreate", async (message) => {
         const lista = integrantes.length
           ? integrantes
               .slice(0, 25)
-              .map((j) => `• <@${j.discord_id}>`)
-              .join("\n") +
+              .map((j) => `<@${j.discord_id}>`)
+              .join(" • ") +
             (integrantes.length > 25
-              ? `\n... y ${integrantes.length - 25} más.`
+              ? ` ... (+${integrantes.length - 25})`
               : "")
-          : "Sin jugadores registrados.";
+          : "*Sin jugadores registrados.*";
 
-        embed.addFields({
-          name: `${letra} | ${info.nombre} (${integrantes.length})`,
-          value: lista,
-          inline: false,
-        });
-      }
+        const embed = new EmbedBuilder()
+          .setColor(info.color)
+          .setAuthor({
+            name: `CLASE ${letra} | ${info.nombre} (${integrantes.length})`,
+            iconURL: info.imagen,
+          })
+          .setDescription(lista);
 
-      embed.setFooter({
-        text: "VAGANCIA ESPORTS • PLAYER DATABASE",
+        if (index === entries.length - 1) {
+          embed.setFooter({
+            text: "VAGANCIA ESPORTS • PLAYER DATABASE",
+          });
+        }
+
+        embeds.push(embed);
       });
 
-      embed.setTimestamp();
-
       return message.channel.send({
-        embeds: [embed],
+        embeds,
       });
 
     } catch (error) {
@@ -409,6 +424,7 @@ client.on("messageCreate", async (message) => {
       const embed = new EmbedBuilder()
         .setColor(info.color)
         .setTitle("🏆 CLASIFICACIÓN ACTUALIZADA")
+        .setThumbnail(info.imagen)
         .setDescription(
           `**Jugador:** ${member}\n` +
           `**Categoría:** ${categoria} — ${info.nombre}\n\n` +
