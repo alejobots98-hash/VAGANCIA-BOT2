@@ -33,12 +33,7 @@ const WEB_URL =
 const INTER_APOS_ROLE_ID = "1476541425263968391";
 const RULETA_ROLE_ID = "1558984699609612318";
 
-const CLASES_ALLOWED_ROLES = [
-  "1488315684227387433",
-  "1281358394225066084",
-];
-
-// Rol que puede usar .clasefinal y .clasefinalw
+// Rol que puede dar/quitar clases y usar .clasefinal y .clasefinalw
 const CLASIFICACION_FINAL_ROLE_ID = "1211760228673257524";
 
 // ===================== CLASES VAGANCIA (HOMBRES) =====================
@@ -339,11 +334,9 @@ client.on("messageCreate", async (message) => {
 
   // ===================== PERMISOS CLASES =====================
 
-  const hasClassPermission =
-    hasPermission ||
-    CLASES_ALLOWED_ROLES.some((roleId) =>
-      message.member.roles.cache.has(roleId)
-    );
+  const hasClassPermission = message.member.roles.cache.has(
+    CLASIFICACION_FINAL_ROLE_ID
+  );
 
   // ===================== SINCRONIZAR PERFILES =====================
 
