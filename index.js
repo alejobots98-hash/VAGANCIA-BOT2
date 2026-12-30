@@ -37,7 +37,7 @@ const CLASES_ALLOWED_ROLES = [
   "1281358394225066084",
 ];
 
-// ===================== CLASES VAGANCIA =====================
+// ===================== CLASES VAGANCIA (HOMBRES) =====================
 
 const CLASES_VG = {
   S: {
@@ -67,6 +67,39 @@ const CLASES_VG = {
     rol: "1587730618655969311",
     imagen:
       "https://wqkppyuxtlouhzrjizwk.supabase.co/storage/v1/object/public/CLASES/ClaseC.png",
+  },
+};
+
+// ===================== CLASES VAGANCIA (MUJERES) =====================
+
+const CLASES_VG_W = {
+  S: {
+    nombre: "PROFESSIONAL DIAMANTE",
+    color: 0xD4A060,
+    rol: "1587753716226990191",
+    imagen:
+      "https://wqkppyuxtlouhzrjizwk.supabase.co/storage/v1/object/public/CLASES/clase_professional_mujer.png",
+  },
+  A: {
+    nombre: "ADVANCED AMATISTA",
+    color: 0x9662CE,
+    rol: "1587753594407362612",
+    imagen:
+      "https://wqkppyuxtlouhzrjizwk.supabase.co/storage/v1/object/public/CLASES/clase_advanced_mujer.png",
+  },
+  B: {
+    nombre: "COMPETITIVE RUBÍ",
+    color: 0xD67874,
+    rol: "1587753328467509309",
+    imagen:
+      "https://wqkppyuxtlouhzrjizwk.supabase.co/storage/v1/object/public/CLASES/clase_competitive_mujer.png",
+  },
+  C: {
+    nombre: "OPEN CUARZO",
+    color: 0xD62A8C,
+    rol: "1587753196426764441",
+    imagen:
+      "https://wqkppyuxtlouhzrjizwk.supabase.co/storage/v1/object/public/CLASES/clase_open_mujer.png",
   },
 };
 
@@ -298,7 +331,7 @@ client.on("messageCreate", async (message) => {
   //                    SISTEMA DE CLASES VG
   // =========================================================
 
-  // ===================== MOSTRAR CLASES =====================
+  // ===================== MOSTRAR CLASES HOMBRES =====================
 
   if (command === ".clases") {
     try {
@@ -357,7 +390,7 @@ client.on("messageCreate", async (message) => {
     }
   }
 
-  // ===================== ASIGNAR CLASE =====================
+  // ===================== ASIGNAR CLASE HOMBRE =====================
 
   if (command === ".clase") {
     if (!hasClassPermission) {
@@ -384,12 +417,10 @@ client.on("messageCreate", async (message) => {
     try {
       const info = CLASES_VG[categoria];
 
-      // Verificar que los roles existan.
-      const rolesAnteriores = Object.values(CLASES_VG).map(
-        (c) => c.rol
-      );
+      const rolesHombre = Object.values(CLASES_VG).map((c) => c.rol);
 
-      for (const rolId of rolesAnteriores) {
+      // Verificar que los roles existan.
+      for (const rolId of rolesHombre) {
         if (!message.guild.roles.cache.has(rolId)) {
           return message.reply(
             `❌ No encuentro el rol ${rolId} en el servidor.`
@@ -397,7 +428,11 @@ client.on("messageCreate", async (message) => {
         }
       }
 
-      // Registrar en Supabase.
+      // 1) Roles primero
+      await member.roles.remove(rolesHombre);
+      await member.roles.add(info.rol);
+
+      // 2) Registro masculino en Supabase
       await ejecutarSupabase(() =>
         supabase
           .from("clases_jugadores")
@@ -414,12 +449,6 @@ client.on("messageCreate", async (message) => {
             }
           )
       );
-
-      // Quitar categorías anteriores.
-      await member.roles.remove(rolesAnteriores);
-
-      // Asignar categoría nueva.
-      await member.roles.add(info.rol);
 
       const embed = new EmbedBuilder()
         .setColor(info.color)
@@ -449,7 +478,7 @@ client.on("messageCreate", async (message) => {
     }
   }
 
-  // ===================== QUITAR CLASE =====================
+  // ===================== QUITAR CLASE HOMBRE =====================
 
   if (command === ".quitarclase") {
     if (!hasClassPermission) {
@@ -467,9 +496,7 @@ client.on("messageCreate", async (message) => {
     }
 
     try {
-      const roles = Object.values(CLASES_VG).map(
-        (c) => c.rol
-      );
+      const roles = Object.values(CLASES_VG).map((c) => c.rol);
 
       await member.roles.remove(roles);
 
@@ -489,6 +516,195 @@ client.on("messageCreate", async (message) => {
 
       return message.reply(
         "❌ Error al eliminar la clasificación."
+      );
+    }
+  }
+
+  // ===================== ASIGNAR CLASE MUJER =====================
+
+  if (command === ".clasew") {
+    if (!hasClassPermission) {
+      return message.reply(
+        "⛔ No tenés permisos para clasificar jugadores."
+      );
+    }
+
+    const member = message.mentions.members.first();
+    const categoria = args[2]?.toUpperCase();
+
+    if (!member || !CLASES_VG_W[categoria]) {
+      return message.reply(
+        "❌ Uso correcto: `.clasew @usuario S/A/B/C`"
+      );
+    }
+
+    if (member.user.bot) {
+      return message.reply(
+        "❌ No podés clasificar bots."
+      );
+    }
+
+    try {
+      const info = CLASES_VG_W[categoria];
+
+      const rolesMujer = Object.values(CLASES_VG_W).map((c) => c.rol);
+
+      // Verificar que los roles existan.
+      for (const rolId of rolesMujer) {
+        if (!message.guild.roles.cache.has(rolId)) {
+          return message.reply(
+            `❌ No encuentro el rol ${rolId} en el servidor.`
+          );
+        }
+      }
+
+      // 1) Roles primero
+      await member.roles.remove(rolesMujer);
+      await member.roles.add(info.rol);
+
+      // 2) Registro femenino en Supabase
+      await ejecutarSupabase(() =>
+        supabase
+          .from("clases_jugadores_mujeres")
+          .upsert(
+            {
+              discord_id: member.id,
+              nombre: member.displayName,
+              clase: categoria,
+              actualizado_por: message.author.id,
+              actualizado_en: new Date().toISOString(),
+            },
+            {
+              onConflict: "discord_id",
+            }
+          )
+      );
+
+      const embed = new EmbedBuilder()
+        .setColor(info.color)
+        .setTitle("🏆 CLASIFICACIÓN ACTUALIZADA")
+        .setThumbnail(info.imagen)
+        .setDescription(
+          `**Jugadora:** ${member}\n` +
+          `**Categoría:** ${categoria} — ${info.nombre}\n\n` +
+          `✅ Rol asignado correctamente.\n` +
+          `✅ Registro guardado en Supabase.`
+        )
+        .setFooter({
+          text: "VAGANCIA ESPORTS • FEMENINO DIVISION",
+        })
+        .setTimestamp();
+
+      return message.channel.send({
+        embeds: [embed],
+      });
+
+    } catch (error) {
+      console.error("❌ Error asignando clase mujer:", error);
+
+      return message.reply(
+        "❌ No se pudo asignar la clase. Revisá los permisos del bot y Supabase."
+      );
+    }
+  }
+
+  // ===================== QUITAR CLASE MUJER =====================
+
+  if (command === ".quitarclasew") {
+    if (!hasClassPermission) {
+      return message.reply(
+        "⛔ No tenés permisos para quitar clases."
+      );
+    }
+
+    const member = message.mentions.members.first();
+
+    if (!member) {
+      return message.reply(
+        "❌ Uso correcto: `.quitarclasew @usuario`"
+      );
+    }
+
+    try {
+      const roles = Object.values(CLASES_VG_W).map((c) => c.rol);
+
+      await member.roles.remove(roles);
+
+      await ejecutarSupabase(() =>
+        supabase
+          .from("clases_jugadores_mujeres")
+          .delete()
+          .eq("discord_id", member.id)
+      );
+
+      return message.channel.send(
+        `✅ Se eliminó la clasificación femenina de **${member.displayName}**.`
+      );
+
+    } catch (error) {
+      console.error("❌ Error quitando clase mujer:", error);
+
+      return message.reply(
+        "❌ Error al eliminar la clasificación."
+      );
+    }
+  }
+
+  // ===================== MOSTRAR CLASES MUJER =====================
+
+  if (command === ".clasesw") {
+    try {
+      const { data: jugadores } = await ejecutarSupabase(() =>
+        supabase
+          .from("clases_jugadores_mujeres")
+          .select("discord_id, nombre, clase")
+          .order("nombre", { ascending: true })
+      );
+
+      const embeds = [];
+      const entries = Object.entries(CLASES_VG_W);
+
+      entries.forEach(([letra, info], index) => {
+        const integrantes = (jugadores || []).filter(
+          (j) => j.clase === letra
+        );
+
+        const lista = integrantes.length
+          ? integrantes
+              .slice(0, 25)
+              .map((j) => `<@${j.discord_id}>`)
+              .join(" • ") +
+            (integrantes.length > 25
+              ? ` ... (+${integrantes.length - 25})`
+              : "")
+          : "*Sin jugadoras registradas.*";
+
+        const embed = new EmbedBuilder()
+          .setColor(info.color)
+          .setAuthor({
+            name: `CLASE ${letra} | ${info.nombre} (${integrantes.length})`,
+            iconURL: info.imagen,
+          })
+          .setDescription(lista);
+
+        if (index === entries.length - 1) {
+          embed.setFooter({
+            text: "VAGANCIA ESPORTS • PLAYER DATABASE • FEMENINO",
+          });
+        }
+
+        embeds.push(embed);
+      });
+
+      return message.channel.send({
+        embeds,
+      });
+
+    } catch (error) {
+      console.error("❌ Error mostrando clases mujer:", error);
+
+      return message.reply(
+        "❌ Error al consultar las clases femeninas. Revisá la tabla clases_jugadores_mujeres en Supabase."
       );
     }
   }
