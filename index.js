@@ -38,8 +38,8 @@ const CLASES_ALLOWED_ROLES = [
   "1281358394225066084",
 ];
 
-// Solo este ID puede usar .clasefinal y .clasefinalw
-const OWNER_ID = process.env.OWNER_ID || "PEGA_TU_ID_AQUI";
+// Rol que puede usar .clasefinal y .clasefinalw
+const CLASIFICACION_FINAL_ROLE_ID = "1211760228673257524";
 
 // ===================== CLASES VAGANCIA (HOMBRES) =====================
 
@@ -747,10 +747,10 @@ client.on("messageCreate", async (message) => {
     }
   }
 
-  // ===================== CLASIFICACIÓN FINAL HOMBRES (SOLO OWNER) =====================
+  // ===================== CLASIFICACIÓN FINAL HOMBRES (SOLO ROL) =====================
 
   if (command === ".clasefinal") {
-    if (message.author.id !== OWNER_ID) return;
+    if (!message.member.roles.cache.has(CLASIFICACION_FINAL_ROLE_ID)) return;
 
     try {
       return await enviarClasesFinal(message, {
@@ -767,10 +767,10 @@ client.on("messageCreate", async (message) => {
     }
   }
 
-  // ===================== CLASIFICACIÓN FINAL MUJERES (SOLO OWNER) =====================
+  // ===================== CLASIFICACIÓN FINAL MUJERES (SOLO ROL) =====================
 
   if (command === ".clasefinalw") {
-    if (message.author.id !== OWNER_ID) return;
+    if (!message.member.roles.cache.has(CLASIFICACION_FINAL_ROLE_ID)) return;
 
     try {
       return await enviarClasesFinal(message, {
