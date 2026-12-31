@@ -13,7 +13,6 @@ if (!FUENTE_OK) {
 }
 
 const W = 1400;
-const H = 1500;
 const PANEL_W = 610;
 const PANEL_H = 540;
 const GAP_X = 40;
@@ -21,6 +20,8 @@ const GAP_Y = 36;
 const START_Y = 270;
 const ROW_H = 33;
 const MAX_FILAS = 10;
+// Espacio reservado para el pie. Con 4 clases el alto da 1500, como antes.
+const PIE_ESPACIO = 114;
 
 const PALETA_HOMBRE = {
   fondoTop: "#14100a",
@@ -83,10 +84,19 @@ function recortarTexto(ctx, texto, maxW) {
   return t + "…";
 }
 
+// Alto de la imagen según la cantidad de clases: 2 por fila.
+function calcularAlto(cantidadClases) {
+  const filas = Math.ceil(cantidadClases / 2);
+  return START_Y + filas * PANEL_H + (filas - 1) * GAP_Y + PIE_ESPACIO;
+}
+
 async function renderClasesImage({ titulo, subtitulo, pie, clases, jugadores, paleta }) {
   if (!FUENTE_OK) {
     throw new Error("Fuente Poppins no cargada: revisá fonts/Poppins-Bold.ttf");
   }
+
+  const entradas = Object.entries(clases);
+  const H = calcularAlto(entradas.length);
 
   const canvas = createCanvas(W, H);
   const ctx = canvas.getContext("2d");
@@ -132,13 +142,14 @@ async function renderClasesImage({ titulo, subtitulo, pie, clases, jugadores, pa
 
   // Paneles por clase
   const START_X = (W - (PANEL_W * 2 + GAP_X)) / 2;
-  const entradas = Object.entries(clases);
 
   for (let idx = 0; idx < entradas.length; idx++) {
     const [letra, info] = entradas[idx];
     const col = idx % 2;
     const fila = Math.floor(idx / 2);
-    const x = START_X + col * (PANEL_W + GAP_X);
+    // Si la última clase queda sola en su fila, se centra
+    const solaEnFila = entradas.length % 2 === 1 && idx === entradas.length - 1;
+    const x = solaEnFila ? (W - PANEL_W) / 2 : START_X + col * (PANEL_W + GAP_X);
     const y = START_Y + fila * (PANEL_H + GAP_Y);
 
     const integrantes = (jugadores || []).filter((j) => j.clase === letra);
