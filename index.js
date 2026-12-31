@@ -67,6 +67,13 @@ const CLASES_VG = {
     imagen:
       "https://wqkppyuxtlouhzrjizwk.supabase.co/storage/v1/object/public/CLASES/ClaseC.png",
   },
+  D: {
+    nombre: "NOVATO",
+    color: 0x2E8B57,
+    rol: "1588132850392104990",
+    imagen:
+      "https://wqkppyuxtlouhzrjizwk.supabase.co/storage/v1/object/public/CLASES/novato.png",
+  },
 };
 
 // ===================== CLASES VAGANCIA (MUJERES) =====================
@@ -435,7 +442,7 @@ client.on("messageCreate", async (message) => {
 
     if (!member || !CLASES_VG[categoria]) {
       return message.reply(
-        "❌ Uso correcto: `.clase @usuario S/A/B/C`"
+        "❌ Uso correcto: `.clase @usuario S/A/B/C/D`"
       );
     }
 
@@ -547,6 +554,75 @@ client.on("messageCreate", async (message) => {
 
       return message.reply(
         "❌ Error al eliminar la clasificación."
+      );
+    }
+  }
+
+  // ===================== RESET CLASES HOMBRES =====================
+
+  if (command === ".resetclases") {
+    if (!hasClassPermission) {
+      return message.reply(
+        "⛔ No tenés permisos para resetear las clases."
+      );
+    }
+
+    const msg = await message.reply(
+      "⏳ Quitando clases a todos los miembros..."
+    );
+
+    try {
+      const rolesHombre = Object.values(CLASES_VG).map((c) => c.rol);
+
+      await message.guild.members.fetch();
+
+      let quitados = 0;
+      let fallidos = 0;
+
+      for (const member of message.guild.members.cache.values()) {
+        if (member.user.bot) continue;
+
+        const tieneClase = member.roles.cache.some((r) =>
+          rolesHombre.includes(r.id)
+        );
+
+        if (!tieneClase) continue;
+
+        try {
+          await member.roles.remove(rolesHombre);
+          quitados++;
+        } catch (err) {
+          fallidos++;
+          console.error(`❌ No pude quitar clases a ${member.id}:`, err);
+        }
+
+        await dormir(300);
+      }
+
+      // Si algún rol no se pudo quitar, no se borra la tabla para no desincronizar.
+      if (fallidos > 0) {
+        return msg.edit(
+          `⚠️ Se quitaron clases a **${quitados}** miembros, pero fallaron **${fallidos}**. ` +
+          `No se vació \`clases_jugadores\`. Revisá la consola y volvé a ejecutar \`.resetclases\`.`
+        );
+      }
+
+      await ejecutarSupabase(() =>
+        supabase
+          .from("clases_jugadores")
+          .delete()
+          .neq("discord_id", "0")
+      );
+
+      return msg.edit(
+        `♻️ Se quitaron las clases a **${quitados}** miembros y se vació \`clases_jugadores\`.`
+      );
+
+    } catch (error) {
+      console.error("❌ Error reseteando clases:", error);
+
+      return msg.edit(
+        "❌ Error al resetear las clases. Revisá la consola."
       );
     }
   }
