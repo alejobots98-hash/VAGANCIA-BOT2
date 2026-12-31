@@ -452,25 +452,58 @@ client.on("messageCreate", async (message) => {
       );
     }
 
-    try {
-      const info = CLASES_VG[categoria];
+    const info = CLASES_VG[categoria];
+    const rolesHombre = Object.values(CLASES_VG).map((c) => c.rol);
 
-      const rolesHombre = Object.values(CLASES_VG).map((c) => c.rol);
-
-      // Verificar que los roles existan.
-      for (const rolId of rolesHombre) {
-        if (!message.guild.roles.cache.has(rolId)) {
-          return message.reply(
-            `❌ No encuentro el rol ${rolId} en el servidor.`
-          );
-        }
+    // Verificar que los roles existan en el servidor.
+    for (const rolId of rolesHombre) {
+      if (!message.guild.roles.cache.has(rolId)) {
+        return message.reply(
+          `❌ No encuentro el rol ${rolId} en el servidor.`
+        );
       }
+    }
 
-      // 1) Roles primero
+    // Verificar jerarquía: el rol del bot tiene que estar por encima de cada rol de clase.
+    const botMember =
+      message.guild.members.me ??
+      (await message.guild.members.fetchMe());
+
+    const posBot = botMember.roles.highest.position;
+
+    const rolesBloqueados = rolesHombre
+      .map((id) => message.guild.roles.cache.get(id))
+      .filter((r) => r.position >= posBot);
+
+    if (rolesBloqueados.length > 0) {
+      return message.reply(
+        `❌ El bot no puede administrar estos roles porque están igual o por encima de su rol más alto: ` +
+        rolesBloqueados.map((r) => `**${r.name}**`).join(", ") +
+        `. Subí el rol del bot por encima de ellos en Ajustes del servidor > Roles.`
+      );
+    }
+
+    // Verificar que el bot pueda modificar a ese usuario.
+    if (!member.manageable) {
+      return message.reply(
+        `❌ No puedo modificar a **${member.displayName}** porque tiene un rol igual o superior al del bot.`
+      );
+    }
+
+    // 1) Roles primero
+    try {
       await member.roles.remove(rolesHombre);
       await member.roles.add(info.rol);
+    } catch (error) {
+      console.error("❌ Error cambiando roles en .clase:", error);
 
-      // 2) Registro masculino en Supabase
+      return message.reply(
+        `❌ No pude cambiar los roles de **${member.displayName}**: ${error.message || error}`
+      );
+    }
+
+    // 2) Registro masculino en Supabase
+    try {
       await ejecutarSupabase(() =>
         supabase
           .from("clases_jugadores")
@@ -487,33 +520,32 @@ client.on("messageCreate", async (message) => {
             }
           )
       );
-
-      const embed = new EmbedBuilder()
-        .setColor(info.color)
-        .setTitle("🏆 CLASIFICACIÓN ACTUALIZADA")
-        .setThumbnail(info.imagen)
-        .setDescription(
-          `**Jugador:** ${member}\n` +
-          `**Categoría:** ${categoria} — ${info.nombre}\n\n` +
-          `✅ Rol asignado correctamente.\n` +
-          `✅ Registro guardado en Supabase.`
-        )
-        .setFooter({
-          text: "VAGANCIA ESPORTS • COMPETITIVE DIVISION",
-        })
-        .setTimestamp();
-
-      return message.channel.send({
-        embeds: [embed],
-      });
-
     } catch (error) {
-      console.error("❌ Error asignando clase:", error);
+      console.error("❌ Error guardando clase en Supabase:", error);
 
       return message.reply(
-        "❌ No se pudo asignar la clase. Revisá los permisos del bot y Supabase."
+        `⚠️ Le cambié el rol a **${member.displayName}**, pero no pude guardar en Supabase: ${error.message || error}`
       );
     }
+
+    const embed = new EmbedBuilder()
+      .setColor(info.color)
+      .setTitle("🏆 CLASIFICACIÓN ACTUALIZADA")
+      .setThumbnail(info.imagen)
+      .setDescription(
+        `**Jugador:** ${member}\n` +
+        `**Categoría:** ${categoria} — ${info.nombre}\n\n` +
+        `✅ Rol asignado correctamente.\n` +
+        `✅ Registro guardado en Supabase.`
+      )
+      .setFooter({
+        text: "VAGANCIA ESPORTS • COMPETITIVE DIVISION",
+      })
+      .setTimestamp();
+
+    return message.channel.send({
+      embeds: [embed],
+    });
   }
 
   // ===================== QUITAR CLASE HOMBRE =====================
